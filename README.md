@@ -269,3 +269,7 @@ En Windows:
 ```
 
 Los grafos y el LLM se simulan: los tests no necesitan claves ni red.
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia MIT; el texto completo está en [LICENSE](LICENSE).
