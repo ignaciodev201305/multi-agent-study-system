@@ -233,6 +233,7 @@ export type BackendEvent =
   | { type: 'context_processed'; content: string; title_session?: string }
   | { type: 'error'; code: string; content: string; retryable: boolean }
   | { type: 'agent_response'; content: string }
+  | { type: 'turn_cancelled'; content: string }
   | { type: 'status'; content: string };
 
 export interface ServerChatMessage {

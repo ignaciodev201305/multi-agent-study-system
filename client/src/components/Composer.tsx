@@ -8,6 +8,7 @@ interface ComposerProps {
   draft?: string;
   onDraftApplied: () => void;
   onSend: (content: string) => void;
+  onCancel: () => void;
   onToggleDeepMode: () => void;
 }
 
@@ -25,7 +26,7 @@ const resize = (target: HTMLTextAreaElement): void => {
   target.style.height = `${Math.min(target.scrollHeight, 180)}px`;
 };
 
-export function Composer({ phase, isBusy, deepMode, draft, onDraftApplied, onSend, onToggleDeepMode }: ComposerProps): JSX.Element {
+export function Composer({ phase, isBusy, deepMode, draft, onDraftApplied, onSend, onCancel, onToggleDeepMode }: ComposerProps): JSX.Element {
   const input = useRef<HTMLTextAreaElement>(null);
 
   // Rellena el texto para que el alumno lo revise; nunca se envía solo.
@@ -83,15 +84,19 @@ export function Composer({ phase, isBusy, deepMode, draft, onDraftApplied, onSen
             Profundo
           </button>
         )}
-        <button className={styles.sendButton} disabled={isBusy} type="submit" aria-label="Enviar mensaje">
-          {isBusy ? (
-            <span className={styles.buttonSpinner} aria-hidden="true" />
-          ) : (
+        {isBusy ? (
+          <button className={styles.sendButton} onClick={onCancel} type="button" aria-label="Detener" title="Detener">
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor">
+              <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />
+            </svg>
+          </button>
+        ) : (
+          <button className={styles.sendButton} type="submit" aria-label="Enviar mensaje">
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none">
               <path d="M10 15V5M5.5 9.5 10 5l4.5 4.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" />
             </svg>
-          )}
-        </button>
+          </button>
+        )}
       </div>
       <div className={styles.composerHint}>
         <span>Enter para enviar · Shift + Enter para salto de línea</span>

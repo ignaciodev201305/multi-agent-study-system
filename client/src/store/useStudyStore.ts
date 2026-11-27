@@ -165,6 +165,7 @@ interface StudyState extends PersistedState {
   setBackendUrl: (backendUrl: string) => void;
   setAuthToken: (authToken: string) => void;
   sendMessage: (content: string) => void;
+  cancelTurn: (sessionId: string) => void;
   receiveEvent: (sessionId: string, event: BackendEvent) => void;
   resyncSession: (sessionId: string) => Promise<void>;
   setConnectionStatus: (sessionId: string, status: ConnectionStatus) => void;
@@ -348,8 +349,22 @@ export const useStudyStore = create<StudyState>()(
           onError: (message) => get().setError(session.id, message),
         });
       },
+      cancelTurn: (sessionId) => backendConnections.cancel(sessionId),
       receiveEvent: (sessionId, event) => {
         if (event.type === 'status') return;
+        if (event.type === 'turn_cancelled') {
+          set((state) => {
+            const graphActivities = { ...state.graphActivities };
+            delete graphActivities[sessionId];
+            return {
+              connectionStates: { ...state.connectionStates, [sessionId]: 'connected' },
+              graphActivities,
+            };
+          });
+          // Descarta los parches del turno detenido y trae la pizarra guardada.
+          void get().resyncSession(sessionId);
+          return;
+        }
         if (event.type === 'thinking') {
           if (!event.content) return;
           set((state) => {

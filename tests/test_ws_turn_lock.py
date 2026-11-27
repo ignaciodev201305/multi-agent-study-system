@@ -88,8 +88,11 @@ class _FakeChatRepository:
     def __init__(self):
         self.saved = []
         self.broken = False
+        self.assistant_delay = 0.0
 
     async def add_message(self, chat_id, role, content, now, agent=None, phase=None, title=None):
+        if role == "assistant":
+            await asyncio.sleep(self.assistant_delay)
         if self.broken:
             raise RuntimeError("base no disponible")
         self.saved.append({"chat_id": chat_id, "role": role, "content": content,
@@ -146,6 +149,56 @@ class WebSocketTurnLockTests(unittest.TestCase):
         statuses = [event["content"] for event in events if event["type"] == "status"]
         self.assertIn("waiting_previous_turn", statuses)
         self.assertIn("previous_turn_finished", statuses)
+        self.assertEqual(events[-1]["content"], "respuesta:b")
+        self.assertEqual(graph.calls, ["a", "b"])
+        self.assertEqual(graph.max_active, 1)
+
+    def test_cancel_during_turn_stops_it_and_keeps_session_alive(self):
+        client, graph = _make_client(self, delay=2.0)
+        with client.websocket_connect("/ws/thread", headers=dict(ORIGIN), subprotocols=PROTOCOLS) as websocket:
+            websocket.send_json({"content": "a"})
+            time.sleep(0.2)
+            websocket.send_json({"type": "cancel"})
+            events = _receive_until(websocket, "turn_cancelled")
+            graph.delay = 0.0
+            websocket.send_json({"content": "b"})
+            later = _receive_until(websocket, "agent_response")
+        self.assertNotIn("agent_response", [event["type"] for event in events])
+        self.assertEqual(events[-1]["content"], "Procesamiento detenido.")
+        self.assertEqual(later[-1]["content"], "respuesta:b")
+        self.assertEqual(graph.active, 0)
+        roles = [(entry["role"], entry["content"]) for entry in client.app.state.chat_repository.saved]
+        self.assertEqual(roles, [("user", "a"), ("user", "b"), ("assistant", "respuesta:b")])
+        self.assertFalse(client.app.state.session_registry.is_turn_active("thread"))
+
+    def test_cancel_after_graph_finished_still_delivers_answer(self):
+        client, _ = _make_client(self)
+        client.app.state.chat_repository.assistant_delay = 0.5
+        with client.websocket_connect("/ws/thread", headers=dict(ORIGIN), subprotocols=PROTOCOLS) as websocket:
+            websocket.send_json({"content": "a"})
+            time.sleep(0.2)
+            websocket.send_json({"type": "cancel"})
+            events = _receive_until(websocket, "agent_response")
+        self.assertNotIn("turn_cancelled", [event["type"] for event in events])
+        self.assertEqual(events[-1]["content"], "respuesta:a")
+
+    def test_cancel_outside_turn_is_ignored(self):
+        client, graph = _make_client(self)
+        with client.websocket_connect("/ws/thread", headers=dict(ORIGIN), subprotocols=PROTOCOLS) as websocket:
+            websocket.send_json({"type": "cancel"})
+            websocket.send_json({"content": "a"})
+            events = _receive_until(websocket, "agent_response")
+        self.assertEqual([event["type"] for event in events], ["agent_response"])
+        self.assertEqual(graph.calls, ["a"])
+
+    def test_message_during_turn_runs_after_it(self):
+        client, graph = _make_client(self, delay=0.3)
+        with client.websocket_connect("/ws/thread", headers=dict(ORIGIN), subprotocols=PROTOCOLS) as websocket:
+            websocket.send_json({"content": "a"})
+            time.sleep(0.1)
+            websocket.send_json({"content": "b"})
+            _receive_until(websocket, "agent_response")
+            events = _receive_until(websocket, "agent_response")
         self.assertEqual(events[-1]["content"], "respuesta:b")
         self.assertEqual(graph.calls, ["a", "b"])
         self.assertEqual(graph.max_active, 1)

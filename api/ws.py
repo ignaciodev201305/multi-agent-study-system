@@ -37,6 +37,8 @@ WS_IDLE_TIMEOUT_SECONDS = 300
 # Tiempo máximo de espera a que termine el turno anterior.
 TURN_WAIT_TIMEOUT_SECONDS = 120
 HEARTBEAT_INTERVAL_SECONDS = 15
+# Mensajes que se guardan para después si llegan durante un turno.
+MAX_QUEUED_MESSAGES = 10
 WS_CLOSE_SUPERSEDED = 4000
 # Etiquetas de la transcripción y aviso que cierra la preparación.
 SUPERVISOR_AGENT = "Supervisor"
@@ -165,14 +167,13 @@ async def _close_websocket(websocket: WebSocket, *, code: int, reason: str) -> N
         pass
 
 
-async def _receive_content(websocket: WebSocket, sender: SafeSender) -> tuple[str, bool]:
-    """Espera un mensaje JSON válido y devuelve su texto y si pide el modo profundo."""
+async def _receive_message(
+    websocket: WebSocket, sender: SafeSender, idle_timeout: float | None = WS_IDLE_TIMEOUT_SECONDS
+) -> tuple[str, bool] | None:
+    """Espera un mensaje válido: devuelve texto y modo profundo, o None si es un `cancel`."""
     while True:
         try:
-            data = await asyncio.wait_for(
-                websocket.receive_json(),
-                timeout=WS_IDLE_TIMEOUT_SECONDS,
-            )
+            data = await asyncio.wait_for(websocket.receive_json(), timeout=idle_timeout)
         except asyncio.TimeoutError as error:
             raise _WebSocketIdleTimeout from error
         except (json.JSONDecodeError, UnicodeDecodeError):
@@ -183,6 +184,9 @@ async def _receive_content(websocket: WebSocket, sender: SafeSender) -> tuple[st
                 retryable=True,
             )
             continue
+
+        if isinstance(data, dict) and data.get("type") == "cancel":
+            return None
 
         content = data.get("content") if isinstance(data, dict) else None
         if not isinstance(content, str) or not content.strip():
@@ -307,9 +311,10 @@ class _TurnUsage:
 
 
 async def _process_message(
-    websocket: WebSocket, sender: SafeSender, thread_id: str, message: str, deep: bool = False
+    websocket: WebSocket, sender: SafeSender, thread_id: str, message: str, deep: bool = False,
+    graph_done: asyncio.Event | None = None,
 ) -> None:
-    """Ejecuta un turno del grafo padre; él decide si contextualiza o estudia."""
+    """Ejecuta un turno del grafo padre; marca `graph_done` al terminar el grafo, desde donde ya no se cancela."""
     state = websocket.app.state
     # Va en la configuración porque un subgrafo reanudado no recibe el estado nuevo del padre.
     models = await state.model_resolver.resolve(thread_id)
@@ -340,6 +345,8 @@ async def _process_message(
     )
     try:
         result, interrupt_info = await _run_graph(graph, sender, graph_input, config)
+        if graph_done is not None:
+            graph_done.set()
     finally:
         # Un turno fallido también gastó.
         await usage.flush()
@@ -389,11 +396,89 @@ async def _process_message(
         })
 
 
+async def _locked_turn(
+    websocket: WebSocket, sender: SafeSender, thread_id: str, message: str, deep: bool,
+    graph_done: asyncio.Event,
+) -> None:
+    """Toma el lock del turno y lo procesa; avisa si el turno anterior no terminó a tiempo."""
+    registry: SessionRegistry = websocket.app.state.session_registry
+    try:
+        async with registry.turn(thread_id, sender):
+            await _process_message(websocket, sender, thread_id, message, deep, graph_done)
+    except _TurnInProgress:
+        await _send_ws_error(
+            sender,
+            code="turn_in_progress",
+            content="Todavía se está procesando el mensaje anterior. Inténtalo de nuevo en unos segundos.",
+            retryable=True,
+        )
+
+
+async def _run_turn(
+    websocket: WebSocket, sender: SafeSender, thread_id: str, message: str, deep: bool,
+    queued: list[tuple[str, bool]],
+) -> None:
+    """Corre el turno como tarea y atiende `cancel`; los mensajes que llegan durante el turno quedan en `queued`."""
+    graph_done = asyncio.Event()
+    task = asyncio.create_task(_locked_turn(websocket, sender, thread_id, message, deep, graph_done))
+    reader: asyncio.Task | None = None
+    try:
+        while not task.done():
+            if reader is None:
+                reader = asyncio.create_task(_receive_message(websocket, sender, idle_timeout=None))
+            await asyncio.wait({task, reader}, return_when=asyncio.FIRST_COMPLETED)
+            if not reader.done():
+                continue
+            if reader.exception() is not None:
+                # El cliente se fue: el turno termina y se checkpointea, y luego se re-lanza la desconexión.
+                break
+            incoming, reader = reader.result(), None
+            if incoming is None:
+                # Con el grafo terminado la respuesta ya existe: se entrega en vez de cancelarla.
+                if graph_done.is_set():
+                    continue
+                task.cancel()
+                await asyncio.wait({task})
+                if task.cancelled():
+                    await sender.send_json({"type": "turn_cancelled", "content": "Procesamiento detenido."})
+                break
+            if len(queued) < MAX_QUEUED_MESSAGES:
+                queued.append(incoming)
+            else:
+                await _send_ws_error(
+                    sender,
+                    code="turn_in_progress",
+                    content="Todavía se está procesando el mensaje anterior. Inténtalo de nuevo en unos segundos.",
+                    retryable=True,
+                )
+        await asyncio.wait({task})
+        if not task.cancelled():
+            task.result()
+        if reader is not None:
+            # Si el lector ya había recibido algo al cancelarlo, ese mensaje no se pierde.
+            reader.cancel()
+            await asyncio.wait({reader})
+            if not reader.cancelled():
+                incoming = reader.result()
+                if incoming is not None and len(queued) < MAX_QUEUED_MESSAGES:
+                    queued.append(incoming)
+    finally:
+        if reader is not None and not reader.done():
+            reader.cancel()
+        if not task.done():
+            task.cancel()
+
+
 async def _run_websocket_session(websocket: WebSocket, sender: SafeSender, thread_id: str) -> None:
     """Procesa mensajes mientras el cliente esté conectado; el lock se toma solo por turno."""
     registry: SessionRegistry = websocket.app.state.session_registry
+    queued: list[tuple[str, bool]] = []
     while True:
-        message, deep = await _receive_content(websocket, sender)
+        received = queued.pop(0) if queued else await _receive_message(websocket, sender)
+        if received is None:
+            # Un `cancel` fuera de turno no tiene nada que detener.
+            continue
+        message, deep = received
         if not registry.rate_limiter.allow(thread_id):
             await _send_ws_error(
                 sender,
@@ -402,16 +487,7 @@ async def _run_websocket_session(websocket: WebSocket, sender: SafeSender, threa
                 retryable=True,
             )
             continue
-        try:
-            async with registry.turn(thread_id, sender):
-                await _process_message(websocket, sender, thread_id, message, deep)
-        except _TurnInProgress:
-            await _send_ws_error(
-                sender,
-                code="turn_in_progress",
-                content="Todavía se está procesando el mensaje anterior. Inténtalo de nuevo en unos segundos.",
-                retryable=True,
-            )
+        await _run_turn(websocket, sender, thread_id, message, deep, queued)
         if sender.closed:
             return
 

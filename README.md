@@ -127,6 +127,7 @@ El servidor es la fuente de verdad de las sesiones: se pueden abrir desde cualqu
 - Se guardan la pregunta de aclaración (agente `Preparación`), el aviso de contexto aprobado y cada respuesta de estudio (agente `Supervisor`). La respuesta se guarda antes de enviar `agent_response`.
 - La sesión se crea con el primer mensaje, con los primeros 42 caracteres como título; `context_processed` lo reemplaza por el título del contexto. Si falla la escritura, se registra y el turno sigue.
 - `CHAT_MESSAGES_MAX_ENTRIES` limita los mensajes que devuelve `GET /chats/{id}/messages` (los últimos N).
+- Mientras un mensaje se procesa, el botón de enviar pasa a ser **Detener**: el cliente manda `{"type": "cancel"}` por el WebSocket, el backend cancela el turno y responde `turn_cancelled` sin cerrar la conexión. El mensaje del usuario queda guardado; la respuesta parcial, la evaluación de progreso y los cambios de pizarra del turno se descartan. Un `cancel` fuera de turno, o con el grafo ya terminado, se ignora (en el segundo caso la respuesta se entrega), y los mensajes que llegan durante el turno esperan a que termine (hasta 10).
 - Las sesiones que solo tienen checkpoint, anteriores a la transcripción, no aparecen en el listado y no se limpian.
 
 | Endpoint | Contenido |

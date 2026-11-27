@@ -500,6 +500,7 @@ const parseBackendEvent = (value: unknown): BackendEvent | null => {
     return { type: 'error', code: rawCode, content, retryable };
   }
   if (eventType === 'agent_response') return { type: 'agent_response', content };
+  if (eventType === 'turn_cancelled') return { type: 'turn_cancelled', content };
   if (eventType === 'status') return { type: 'status', content };
   if (eventType === 'board_patch') return parseBoardPatch(value, content);
   if (eventType === 'usage') {
@@ -536,6 +537,10 @@ export class BackendConnection {
     }
     this.socket.send(JSON.stringify({ content, deep }));
     this.restartTimeout();
+  }
+
+  cancel(): void {
+    if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ type: 'cancel' }));
   }
 
   sendWhenReady(content: string, deep: boolean): void {
@@ -698,6 +703,10 @@ export class BackendConnections {
     } catch {
       callbacks.onError('No se pudo abrir la conexión WebSocket con el backend.');
     }
+  }
+
+  cancel(sessionId: string): void {
+    this.connections.get(sessionId)?.connection.cancel();
   }
 
   remove(sessionId: string): void {

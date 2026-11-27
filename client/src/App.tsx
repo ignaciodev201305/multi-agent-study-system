@@ -61,6 +61,7 @@ export default function App(): JSX.Element {
   const setAuthToken = useStudyStore((state) => state.setAuthToken);
   const loadSessions = useStudyStore((state) => state.loadSessions);
   const sendMessage = useStudyStore((state) => state.sendMessage);
+  const cancelTurn = useStudyStore((state) => state.cancelTurn);
   const clearError = useStudyStore((state) => state.clearError);
   const resyncSession = useStudyStore((state) => state.resyncSession);
   const activeSession = sessions.find((session) => session.id === activeSessionId)
@@ -138,6 +139,7 @@ export default function App(): JSX.Element {
           onOpenInPython={(code) => openInPython(activeSession.id, code)}
           onPythonCodeChange={(code) => setPythonCode(activeSession.id, code)}
           onSend={sendMessage}
+          onCancel={() => cancelTurn(activeSession.id)}
           onShareWithTutor={(message) => setComposerDraft(activeSession.id, message)}
           onSidePanelOpenChange={setSidePanelOpen}
           onSidePanelTabChange={setSidePanelTab}

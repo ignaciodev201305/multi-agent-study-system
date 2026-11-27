@@ -43,6 +43,7 @@ interface SessionViewProps {
   onToggleTheme: () => void;
   onBack: () => void;
   onSend: (content: string) => void;
+  onCancel: () => void;
   onDismissError: () => void;
   onDocsPanelOpenChange: (open: boolean) => void;
   onDocumentProcessed: () => void;
@@ -83,6 +84,7 @@ export function SessionView({
   onToggleTheme,
   onBack,
   onSend,
+  onCancel,
   onDismissError,
   onDocsPanelOpenChange,
   onDocumentProcessed,
@@ -214,6 +216,7 @@ export function SessionView({
           draft={composerDraft}
           isBusy={isBusy}
           onDraftApplied={onComposerDraftApplied}
+          onCancel={onCancel}
           onSend={onSend}
           onToggleDeepMode={onToggleDeepMode}
           phase={session.phase}
