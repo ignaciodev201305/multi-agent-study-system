@@ -13,6 +13,7 @@ from config.settings import (
     SUPERVISOR_RECURSION_LIMIT,
 )
 from core.graphs import StudyGraph
+from core.graphs.session import final_answer
 from core.streaming import token_text
 
 
@@ -111,6 +112,17 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             [config["recursion_limit"] for config in self.supervisor.configs],
             [DEEP_SUPERVISOR_RECURSION_LIMIT, SUPERVISOR_RECURSION_LIMIT],
         )
+
+
+class FinalAnswerTests(unittest.TestCase):
+    def test_skips_trailing_empty_ai_message_of_the_turn(self):
+        messages = [HumanMessage(content="viejo"), HumanMessage(content="p"),
+                    AIMessage(content="texto"), AIMessage(content=[{"type": "tool_use", "name": "x"}])]
+        self.assertEqual(final_answer(messages, 2).content, "texto")
+
+    def test_ignores_messages_from_previous_turns(self):
+        messages = [AIMessage(content="viejo"), HumanMessage(content="p"), AIMessage(content="")]
+        self.assertIs(final_answer(messages, 2), messages[-1])
 
 
 class TokenTextTests(unittest.TestCase):

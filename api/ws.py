@@ -44,6 +44,8 @@ WS_CLOSE_SUPERSEDED = 4000
 SUPERVISOR_AGENT = "Supervisor"
 PREPARATION_AGENT = "Preparación"
 CONTEXT_APPROVED_TEXT = "Contexto aprobado. El equipo de tutores está listo."
+EMPTY_ANSWER_TEXT = "El tutor no devolvió texto en esta respuesta. Prueba a reformular o enviar de nuevo el mensaje."
+EMPTY_QUESTION_TEXT = "El tutor no formuló la pregunta. Envía un mensaje para continuar con la preparación."
 USAGE_EVENT_FIELDS = ("context_used", "context_limit", "total_tokens", "cost_usd", "cost_estimated", "cost_unknown")
 
 
@@ -310,6 +312,15 @@ class _TurnUsage:
             logger.exception("No se pudo medir el relevo thread_id=%s", self.thread_id)
 
 
+def _reply_text(content, fallback: str, thread_id: str) -> str:
+    """Convierte la respuesta del modelo en texto; si queda vacía usa el reemplazo y lo registra."""
+    text = token_text(content).strip()
+    if not text:
+        logger.warning("respuesta sin texto thread_id=%s", thread_id)
+        return fallback
+    return text
+
+
 async def _process_message(
     websocket: WebSocket, sender: SafeSender, thread_id: str, message: str, deep: bool = False,
     graph_done: asyncio.Event | None = None,
@@ -353,27 +364,28 @@ async def _process_message(
     logger.info("turn end thread_id=%s", thread_id)
 
     if interrupt_info:
+        question = _reply_text(interrupt_info[0].value, EMPTY_QUESTION_TEXT, thread_id)
         await _save_message(
-            state.chat_repository, thread_id, "assistant", interrupt_info[0].value,
+            state.chat_repository, thread_id, "assistant", question,
             agent=PREPARATION_AGENT, phase="clarification",
         )
         await sender.send_json({
             "type": "human_input_request",
-            "content": interrupt_info[0].value,
+            "content": question,
         })
     elif had_plan:
         # Se guarda antes de avisar, porque el cliente refresca el progreso con la respuesta.
         await _save_progress(state.progress_repository, thread_id, result)
-        answer = result["messages"][-1].content
+        text = _reply_text(result["messages"][-1].content, EMPTY_ANSWER_TEXT, thread_id)
         await _save_message(
-            state.chat_repository, thread_id, "assistant", token_text(answer),
+            state.chat_repository, thread_id, "assistant", text,
             agent=SUPERVISOR_AGENT, phase="study",
         )
         await sender.send_json({
             "type": "agent_response",
-            "content": answer,
+            "content": text,
         })
-        await usage.save_relay(token_text(answer))
+        await usage.save_relay(text)
     elif (result or {}).get("study_plan") is None:
         await _send_ws_error(
             sender,

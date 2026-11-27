@@ -33,6 +33,7 @@ class _FakeStudyGraph:
         self.inputs = []
         self.configs = []
         self.progress_updates = []
+        self.answer = None
 
     async def aget_state(self, config):
         values = {"study_plan": "plan"} if self.context_ready else {}
@@ -53,7 +54,7 @@ class _FakeStudyGraph:
         finally:
             self.active -= 1
         yield (), "values", {
-            "messages": [AIMessage(content=f"respuesta:{content}")],
+            "messages": [AIMessage(content=f"respuesta:{content}" if self.answer is None else self.answer)],
             "progress_updates": self.progress_updates,
         }
 
@@ -278,6 +279,28 @@ class WebSocketTurnLockTests(unittest.TestCase):
             with self.assertRaises(WebSocketDisconnect):
                 with client.websocket_connect("/ws/thread", headers=headers, subprotocols=PROTOCOLS) as websocket:
                     websocket.receive_json()
+
+
+class WebSocketAnswerTextTests(unittest.TestCase):
+    def test_block_list_answer_is_sent_as_text(self):
+        client, graph = _make_client(self)
+        graph.answer = [{"type": "thinking", "thinking": "x"}, {"type": "text", "text": "Hola"}, {"type": "text", "text": " mundo"}]
+        with client.websocket_connect("/ws/thread", headers=dict(ORIGIN), subprotocols=PROTOCOLS) as websocket:
+            websocket.send_json({"content": "a"})
+            events = _receive_until(websocket, "agent_response")
+        self.assertEqual(events[-1]["content"], "Hola mundo")
+        self.assertEqual(client.app.state.chat_repository.saved[-1]["content"], "Hola mundo")
+
+    def test_empty_answer_sends_and_saves_fallback_text(self):
+        client, graph = _make_client(self)
+        for empty in ("", [{"type": "tool_use", "name": "x"}]):
+            graph.answer = empty
+            with self.assertLogs("api.ws", level="WARNING"):
+                with client.websocket_connect("/ws/thread", headers=dict(ORIGIN), subprotocols=PROTOCOLS) as websocket:
+                    websocket.send_json({"content": "a"})
+                    events = _receive_until(websocket, "agent_response")
+            self.assertEqual(events[-1]["content"], ws.EMPTY_ANSWER_TEXT)
+            self.assertEqual(client.app.state.chat_repository.saved[-1]["content"], ws.EMPTY_ANSWER_TEXT)
 
 
 class WebSocketModelTests(unittest.TestCase):

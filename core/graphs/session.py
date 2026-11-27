@@ -6,7 +6,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from threading import Lock
 
-from langchain.messages import HumanMessage, RemoveMessage, SystemMessage
+from langchain.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage
 from langgraph.graph import END
 
 from config.settings import (
@@ -21,6 +21,7 @@ from core.board import BOARD_CONTEXT_MAX_ENTRIES, Board, board_inventory
 from core.chain import ChainBuilder
 from core.llm import build_model, model_for_turn, turn_models
 from core.prompts.session import SUMMARY_PROMPT
+from core.streaming import token_text
 from core.tools import TurnContext
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,14 @@ def models_fingerprint(models: dict | None, deep: bool = False) -> tuple:
 def deep_mode(config: dict) -> bool:
     """Indica si el alumno pidió el modo profundo para este turno."""
     return bool(config["configurable"].get("deep_mode"))
+
+
+def final_answer(messages: list, input_count: int):
+    """Elige el último AIMessage con texto de los mensajes nuevos del turno; si no hay, el último."""
+    for message in reversed(messages[input_count:]):
+        if isinstance(message, AIMessage) and token_text(message.content).strip():
+            return message
+    return messages[-1]
 
 
 class SessionStudyGraph:
@@ -141,13 +150,14 @@ class SessionStudyGraph:
                 study_plan=state["study_plan"],
                 board=board,
             )
+            input_messages = [compose_session_context(state)] + list(state["messages"])
             response = await supervisor.ainvoke(
-                {"messages": [compose_session_context(state)] + list(state["messages"])},
+                {"messages": input_messages},
                 config={"recursion_limit": DEEP_SUPERVISOR_RECURSION_LIMIT if deep else SUPERVISOR_RECURSION_LIMIT},
                 context=turn_context,
             )
             result = {
-                "messages": [response["messages"][-1]],
+                "messages": [final_answer(response["messages"], len(input_messages))],
                 "progress_updates": turn_context.progress_updates,
             }
             if board.ops_used:
