@@ -171,15 +171,17 @@ Copia la plantilla y completa las claves:
 cp .env.example .env
 ```
 
+Las variables opcionales figuran comentadas en `.env.example` con su valor por defecto.
+
 | Variable | Descripción |
 |---|---|
 | `OPENAI_API_KEY` | Clave de OpenRouter, usada por el backend como clave de un proveedor compatible con OpenAI. |
 | `TAVILY_API_KEY` | Clave de Tavily para la búsqueda web del clasificador de contexto y del arquetipo investigador. |
 | `APP_TOKEN` | Token local obligatorio. La API lo exige en HTTP (`Authorization: Bearer`) y en el WebSocket (subprotocolo `token.<APP_TOKEN>`); sin él no arranca. Genéralo con `python -c "import secrets; print(secrets.token_hex(32))"` La app de Electron lo lee de este `.env` cuando el backend es local; en el navegador o con un servidor remoto, pégalo en el campo «Token del servidor» de la pantalla de inicio. |
 
-Variables opcionales, con sus valores por defecto en `config/settings.py`: `DOCUMENT_WORKERS` (1), `DOCUMENT_MAX_ATTEMPTS` (3), `SESSION_STUDY_SUPERVISOR_CACHE_MAX_ENTRIES` (100), `CHAT_MESSAGES_MAX_ENTRIES` (500), `DOCLING_MAX_PAGES` (400), `DOCLING_TIMEOUT_SECONDS` (900), `DOCUMENT_SUMMARY_CHAR_BUDGET` (120000), `WS_MAX_MESSAGE_CHARS` (8000), `WS_MAX_TURNS_PER_MINUTE` (20), `MATH_TIMEOUT_SECONDS` (8), `TOOL_WORKER_TIMEOUT_SECONDS` (10), `SUPERVISOR_RECURSION_LIMIT` (40), `DEEP_SUPERVISOR_RECURSION_LIMIT` (150), `DEEP_SUPERVISOR_MAX_MODEL_CALLS` (20), `BOARD_MAX_BLOCKS` (60), `BOARD_MAX_BLOCK_CHARS` (8000), `BOARD_MAX_OPS_PER_TURN` (8), `BOARD_MAX_PLOT_FUNCTIONS` (4) y `AUTH_MAX_FAILURES_PER_MINUTE` (10). Tras `AUTH_MAX_FAILURES_PER_MINUTE` intentos con un token inválido en un minuto, los siguientes reciben `429`; un token válido siempre pasa. `SERVE_WEB_CLIENT=1` sirve el cliente web desde el backend: ver [Acceso desde el celular](#acceso-desde-el-celular).
+Variables opcionales, con sus valores por defecto en `config/settings.py`: `DOCUMENT_WORKERS` (1), `DOCUMENT_MAX_ATTEMPTS` (3), `SESSION_STUDY_SUPERVISOR_CACHE_MAX_ENTRIES` (100), `CHAT_MESSAGES_MAX_ENTRIES` (500), `DOCLING_MAX_PAGES` (400), `DOCLING_TIMEOUT_SECONDS` (900), `DOCUMENT_MAX_FIGURES` (30), `DOCUMENT_SUMMARY_CHAR_BUDGET` (120000), `WS_MAX_MESSAGE_CHARS` (8000), `WS_MAX_TURNS_PER_MINUTE` (20), `MATH_TIMEOUT_SECONDS` (8), `TOOL_WORKER_TIMEOUT_SECONDS` (10), `SUPERVISOR_RECURSION_LIMIT` (40), `SUPERVISOR_MAX_MODEL_CALLS` (8), `SPECIALIST_MAX_MODEL_CALLS` (6), `DEEP_SUPERVISOR_RECURSION_LIMIT` (150), `DEEP_SUPERVISOR_MAX_MODEL_CALLS` (20), `BOARD_MAX_BLOCKS` (60), `BOARD_MAX_BLOCK_CHARS` (8000), `BOARD_MAX_OPS_PER_TURN` (8), `BOARD_MAX_PLOT_FUNCTIONS` (4) y `AUTH_MAX_FAILURES_PER_MINUTE` (10). Tras `AUTH_MAX_FAILURES_PER_MINUTE` intentos con un token inválido en un minuto, los siguientes reciben `429`; un token válido siempre pasa. `SERVE_WEB_CLIENT=1` sirve el cliente web desde el backend: ver [Acceso desde el celular](#acceso-desde-el-celular).
 
-Modelos por rol (`context_classifier`, `factory`, `supervisor`, `subagent_light`, `subagent_heavy`, `summarizer`): se cambian sin tocar código con `MODEL_<ROL>`, `TEMPERATURE_<ROL>` y `REASONING_<ROL>` (p. ej. `MODEL_SUPERVISOR=openai/gpt-5.5`). Lo elegido en la interfaz tiene prioridad sobre estas variables. Los embeddings con `MODEL_EMBEDDINGS`.
+Modelos por rol (`context_classifier`, `factory`, `supervisor`, `subagent_light`, `subagent_heavy`, `summarizer`): se cambian sin tocar código con `MODEL_<ROL>`, `TEMPERATURE_<ROL>`, `REASONING_<ROL>` y `MAX_TOKENS_<ROL>` (p. ej. `MODEL_SUPERVISOR=openai/gpt-5.5`). Lo elegido en la interfaz tiene prioridad sobre estas variables. Los embeddings con `MODEL_EMBEDDINGS`.
 
 ## Levantar con Docker
 
