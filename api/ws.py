@@ -79,10 +79,6 @@ class SessionRegistry:
             if self._sockets.get(thread_id) is websocket:
                 self._sockets.pop(thread_id, None)
 
-    def active_socket(self, thread_id: str) -> WebSocket | None:
-        """Devuelve la conexión activa de una sesión."""
-        return self._sockets.get(thread_id)
-
     def is_turn_active(self, thread_id: str) -> bool:
         """Indica si la sesión tiene un turno en curso."""
         entry = self._locks.get(thread_id)
