@@ -57,6 +57,12 @@ class EffortSelection(BaseModel):
     effort: str | None = Field(default=None, min_length=1, max_length=20)
 
 
+@router.get("/healthz")
+def healthz() -> dict:
+    """Indica que la API responde; sin datos sensibles y sin auth."""
+    return {"status": "ok"}
+
+
 @router.get("/chats")
 async def list_chats_endpoint(request: Request):
     """Lista las sesiones, de la más reciente a la más antigua, con su cantidad de documentos."""

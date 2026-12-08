@@ -1,5 +1,4 @@
 # Contexto de build del backend (raíz del repositorio).
-client/
 .git/
 .gitignore
 .env

@@ -41,6 +41,15 @@ class TokenAuthTests(unittest.TestCase):
     def test_request_without_token_is_401(self):
         self.assertEqual(self.client.get("/chats/a/pdfs").status_code, 401)
 
+    def test_health_endpoint_is_public_but_other_routes_are_protected(self):
+        client = TestClient(api_app)
+        response = client.get("/healthz")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+        self.assertEqual(client.get("/healthz/", follow_redirects=False).status_code, 401)
+        self.assertEqual(client.post("/healthz").status_code, 401)
+        self.assertEqual(client.get("/chats").status_code, 401)
+
     def test_request_with_wrong_token_is_401(self):
         response = self.client.get("/chats/a/pdfs", headers={"Authorization": "Bearer otro"})
         self.assertEqual(response.status_code, 401)

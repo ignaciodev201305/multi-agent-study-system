@@ -1,5 +1,13 @@
 # syntax=docker/dockerfile:1
 
+FROM node:22.20-alpine AS web-build
+WORKDIR /web
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
+COPY client/package.json client/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY client/ ./
+RUN npx vite build
+
 # Imagen ligera de Python para ejecutar la API del backend.
 FROM python:3.14-slim
 
@@ -34,7 +42,8 @@ RUN groupadd --gid 10001 appuser \
 RUN mkdir -p /app/data /home/appuser/.cache \
     && chown -R appuser:appuser /app /home/appuser
 
-COPY --chown=appuser:appuser . .
+COPY --exclude=client --chown=appuser:appuser . .
+COPY --from=web-build --chown=appuser:appuser /web/dist /app/client/dist
 
 USER appuser
 

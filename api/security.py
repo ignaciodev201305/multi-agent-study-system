@@ -51,6 +51,10 @@ def websocket_token(subprotocols: list[str]) -> str | None:
     return None
 
 
+# Salud pública mínima: solo lectura, sin datos ni credenciales.
+HEALTH_PATH = "/healthz"
+
+
 class TokenAuthMiddleware:
     """Exige `Authorization: Bearer <APP_TOKEN>` en HTTP; el WS se valida en su endpoint."""
 
@@ -60,6 +64,11 @@ class TokenAuthMiddleware:
     async def __call__(self, scope, receive, send):
         # Los preflight CORS no llevan cabeceras de autenticación.
         if scope["type"] != "http" or scope.get("method") == "OPTIONS":
+            await self.app(scope, receive, send)
+            return
+
+        # Solo el path exacto de salud, en lectura, sin token.
+        if scope.get("path") == HEALTH_PATH and scope.get("method") in ("GET", "HEAD"):
             await self.app(scope, receive, send)
             return
 
