@@ -42,7 +42,7 @@ O úsala en el navegador, sin Electron, y abre `http://127.0.0.1:5173`:
 npx vite --host 127.0.0.1
 ```
 
-La aplicación usa por defecto `ws://127.0.0.1:8000/ws/{thread_id}`. La dirección base se puede cambiar en la pantalla de inicio, en el campo «Backend WebSocket». Si la página la sirve el propio backend desde otro host (ver [Acceso desde el celular](../README.md#acceso-desde-el-celular)), usa ese mismo origen y descarta una dirección guardada con `/api` por versiones anteriores. El servidor debe estar disponible antes de enviar el primer mensaje.
+En Electron y en el cliente local del puerto 5173, la aplicación usa por defecto `ws://127.0.0.1:8000/ws/{thread_id}`. Si la página la sirve el propio backend en otro puerto o desde otro host (ver [Acceso desde el celular](../README.md#acceso-desde-el-celular)), usa ese mismo origen. La dirección base se puede cambiar en la pantalla de inicio, en el campo «Backend WebSocket». El servidor debe estar disponible antes de enviar el primer mensaje.
 
 ## Token
 

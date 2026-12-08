@@ -26,11 +26,11 @@ import type {
 
 export const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-// Servida por el backend desde otro host (un túnel HTTPS), la API está en ese mismo origen.
+// El cliente servido por el backend usa su mismo origen; Vite y Nginx usan el puerto 5173.
 const defaultBackendUrl = (): string => {
-  const { protocol, hostname, origin } = window.location;
+  const { protocol, hostname, origin, port } = window.location;
   const isWebPage = protocol === 'http:' || protocol === 'https:';
-  return isWebPage && !LOCAL_HOSTS.has(hostname) ? origin : 'ws://127.0.0.1:8000';
+  return isWebPage && (!LOCAL_HOSTS.has(hostname) || port !== '5173') ? origin : 'ws://127.0.0.1:8000';
 };
 
 const DEFAULT_BACKEND_URL = defaultBackendUrl();
